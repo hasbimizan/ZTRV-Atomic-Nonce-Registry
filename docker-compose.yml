@@ -1,0 +1,86 @@
+name: ztrv
+services:
+  redis:
+    image: redis:8.8.4
+    ports:
+    - 127.0.0.1:16379:6379
+    volumes:
+    - nonce-data:/data
+
+  payment:
+    build: .
+    image: ztrv-app:local
+    env_file:
+    - path: mcp/.env
+      format: raw
+    environment:
+      REDIS_URL: redis://redis:6379/0
+
+      POSTGRES_HOST: postgres
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 18000
+      CALLBACK_DB_PATH: /data/callbacks.sqlite
+    volumes:
+    - type: bind
+      source: ${LOCALAPPDATA}/ztrv/callbacks.sqlite
+      target: /data/callbacks.sqlite
+      read_only: true
+    - proof-data:/proofs
+    ports:
+    - 127.0.0.1:18000:18000
+    depends_on:
+      redis:
+        condition: service_started
+      postgres:
+        condition: service_started
+  callback:
+    image: ztrv-app:local
+    command:
+    - python
+    - callback/main.py
+    env_file:
+    - path: callback/.env
+      format: raw
+    environment:
+      CALLBACK_DB_PATH: /data/callbacks.sqlite
+    volumes:
+    - type: bind
+      source: ${LOCALAPPDATA}/ztrv/callbacks.sqlite
+      target: /data/callbacks.sqlite
+  tunnel:
+    image: cloudflare/cloudflared:2026.10.6
+    network_mode: service:callback
+    command:
+    - tunnel
+    - --no-autoupdate
+    - --metrics
+    - 127.0.0.1:18002
+    - run
+    - --token-file
+    - /run/secrets/tunnel-token
+    secrets:
+    - tunnel-token
+    depends_on:
+      - callback
+  postgres:
+    build: ./postgres
+    image: ztrv-postgres-ttl:18.6
+    env_file:
+    - path: postgres/.env
+      format: raw
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: ztrv
+    volumes:
+    - postgres-data:/var/lib/postgresql
+    - ./postgres/init.sh:/docker-entrypoint-initdb.d/registry.sh:ro
+
+volumes:
+  nonce-data:
+    external: true
+    name: ztrv-local-nonce-data
+  postgres-data: {}
+  proof-data: {}
+secrets:
+  tunnel-token:
+    file: ${LOCALAPPDATA}/ztrv/cloudflared-token.txt

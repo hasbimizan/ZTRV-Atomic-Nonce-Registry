@@ -1,0 +1,9 @@
+# Versi dipatok supaya orang lain mendapat susunan yang sama.
+fastmcp==4.1.6
+uvicorn==0.52.4
+redis==8.1.0
+pyjwt==2.15.1
+httpx==0.28.1
+python-dotenv==1.2.4
+asyncpg==0.32.0
+Pillow==13.0.0
